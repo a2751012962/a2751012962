@@ -271,14 +271,16 @@ function masthead(t, d) {
   const line = 'M' + kept.map((p) => p.join(' ')).join('L');
   const [ex, ey] = pts[n - 1];
 
-  let months = '', last = -99;
-  d.days.forEach((x, i) => {
-    if (!x.date.endsWith('-01')) return;
-    const tx = pts[i][0];
-    if (tx - last < 74 || tx > X1 - 30) return;
-    months += `<text class="mute" x="${tx}" y="${YB + 28}" font-size="15">${MONTHS[+x.date.slice(5, 7) - 1]}</text>`;
-    last = tx;
-  });
+  // Every other month gets a label, counted back from the current month so that one is always
+  // shown. A month that starts too close to the right edge sits flush against it instead.
+  let months = '', next = Infinity;
+  for (let i = n - 1; i >= 0; i--) {
+    if (!d.days[i].date.endsWith('-01')) continue;
+    const tx = pts[i][0], flush = tx > X1 - 30, left = flush ? X1 - 30 : tx;
+    if (next - left < 56) continue;
+    months += `<text class="mute" x="${flush ? X1 : tx}" y="${YB + 28}" font-size="15"${flush ? ' text-anchor="end"' : ''}>${MONTHS[+d.days[i].date.slice(5, 7) - 1]}</text>`;
+    next = left;
+  }
 
   const bw = LINK ? Math.round(LINK.label.length * 11.2 + 64) : 0;
   const button = LINK
@@ -367,15 +369,16 @@ function skyline(t, d) {
     });
   }
 
-  let months = '', last = -9, prev = '';
+  // A week belongs to the month it ends in, so a month is labelled at the week holding its 1st
+  // and the current month always has a label, also when it began in the final week. The opening
+  // partial month gives way if the next month starts within three weeks of it.
+  const starts = [];
   d.weeks.forEach((week, w) => {
-    const mm = week[0].date.slice(5, 7);
-    if (mm !== prev && w - last >= 3 && w < d.weeks.length - 1) {
-      months += `<text class="mute" x="${f(OX + w * STEP)}" y="${OY + 24}" font-size="12">${MONTHS[+mm - 1]}</text>`;
-      last = w;
-    }
-    prev = mm;
+    const mm = week[week.length - 1].date.slice(5, 7);
+    if (!starts.length || starts[starts.length - 1].mm !== mm) starts.push({ w, mm });
   });
+  if (starts.length > 1 && starts[1].w - starts[0].w < 3) starts.shift();
+  const months = starts.map(({ w, mm }) => `<text class="mute" x="${f(OX + w * STEP)}" y="${OY + 24}" font-size="12">${MONTHS[+mm - 1]}</text>`).join('');
 
   const legend = t.ramp.map((c, i) => `<rect x="${W - 139 + i * 15}" y="28.5" width="10" height="10" rx="3" fill="${c}"/>`).join('');
   const css =
